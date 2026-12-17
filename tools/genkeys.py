@@ -14,8 +14,11 @@ fsnr.keys layout (v2):
 import sys, os, struct, hashlib
 
 RVA_FPD_TABLE = 0xbce950   # 64 KiB static xor table (.data)
-RVA_CRC_TABLE = 0x9f9f60   # crc32 table (.rdata)
-RVA_BF_TABLE  = 0xa02ea0   # blowfish init table (.rdata), LE words
+# Paired CRC32 and EPK Blowfish table RVAs in .rdata (little-endian words).
+TABLE_RVAS = (
+    (0x9f9f60, 0xa02ea0),  # original layout
+    (0x9f9f70, 0xa02e90),  # v1.4.0.388
+)
 RVA_FPD_PASS  = 0x9e4670  # 32-char archive passphrase (.rdata)
 EXE_NAME = "fsn2-win64vc14-release.exe"
 DLL_NAME = "fzmedia-win64vc14-release-dynamic.dll"
@@ -41,8 +44,12 @@ def pe_reader(data):
 
 def build(exe):
     read = pe_reader(open(exe, 'rb').read())
-    crc = struct.unpack('<256I', read(RVA_CRC_TABLE, 1024))
-    assert crc[1] == 0x77073096, 'crc table not found - unsupported game version'
+    for crc_rva, bf_rva in TABLE_RVAS:
+        crc = struct.unpack('<256I', read(crc_rva, 1024))
+        if crc[1] == 0x77073096:
+            break
+    else:
+        raise ValueError('crc table not found - unsupported game version')
     key = bytearray(read(RVA_FPD_TABLE, 0x10000))
     pw = read(RVA_FPD_PASS, 32)
     assert all(c in b'0123456789abcdef' for c in pw), 'passphrase not found - unsupported game version'
@@ -53,7 +60,7 @@ def build(exe):
         c = (~((a >> 8) ^ crc[(a ^ u) & 0xff])) & 0xffffffff
         h = hashlib.md5(pw + struct.pack('>I', c)).digest()
         for k in range(16): key[u * 16 + k] ^= h[k]
-    bf = struct.unpack('<1042I', read(RVA_BF_TABLE, 1042 * 4))
+    bf = struct.unpack('<1042I', read(bf_rva, 1042 * 4))
     bf = [bswap(v) for v in bf]
     return bytes(key), bf
 
