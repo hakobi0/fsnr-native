@@ -946,8 +946,9 @@ void Game::prevPage() {
     if (SDL_getenv("FSNR_RWDBG")) LOGI("prevPage: fc=%s sf=%d wait=%d mode=%d ui=%zu ff=%d movie=%d hist=%zu fresh=%d", fc.name.c_str(), (int)(bool)sceneFlags, (int)wait, (int)mode, ui.size(), ffTarget, (int)movie.active(), pageHist.size(), (int)pageFresh);
     // PC: back to the first line of the previous page (from anywhere on the current one), crossing scenes
     if ((mode != MPlay && mode != MChoice) || !ui.empty() || ffTarget >= 0 || movie.active() || staff.running) return;
-    if (!pageFresh && !pageHist.empty()) pageHist.pop_back();        // the page on screen
-    if (pageHist.empty()) return;
+    size_t here = pageFresh ? 0 : 1;                                 // the page on screen is listed once it has been clicked on
+    if (pageHist.size() <= here) return;                             // nothing earlier: keep the list, or this page is lost to later rewinds
+    if (here) pageHist.pop_back();
     PageMark m = pageHist.back(); pageHist.pop_back();               // re-noted when the replay stops on it
     LOGI("rewind: %s node %d click %d (%zu pages left) t=%.2f", m.fcf.c_str(), m.node, m.clicks, pageHist.size(), clockT);
     if (SDL_getenv("FSNR_RWDBG")) { std::string t; for (auto& x : pageHist) t += std::to_string(x.node) + ":" + std::to_string(x.clicks) + " "; LOGI("hist %s", t.c_str()); }
